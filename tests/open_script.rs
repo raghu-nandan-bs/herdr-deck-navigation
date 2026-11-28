@@ -2,11 +2,11 @@
 //! `plugin pane open --focus` moves server focus but not the attached client.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// A fake `herdr` that logs its argv and answers `plugin pane open` like the real one.
-fn stub_herdr(dir: &PathBuf, open_reply: &str) -> PathBuf {
+fn stub_herdr(dir: &Path, open_reply: &str) -> PathBuf {
     let bin = dir.join("herdr");
     let script = format!(
         "#!/bin/sh\necho \"$*\" >> \"{log}\"\ncase \"$1 $2 $3\" in\n  'plugin pane open') printf '%s\\n' '{reply}' ;;\nesac\n",

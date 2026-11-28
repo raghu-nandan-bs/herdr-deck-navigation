@@ -28,6 +28,42 @@ list that has no opinion about that. **Deck** does.
 ╰──────────────────────────────────────────────────────────────────╯
 ```
 
+### Spotlight
+
+Prefer typing to browsing? Set the style in `~/.config/herdr/deck.toml`:
+
+```toml
+style = "spotlight"   # default: "columns"
+```
+
+Deck then opens as a small search palette in the upper third of the tab, ready to type.
+With nothing typed it lists **who needs you** (blocked, then done), then your **recent**
+panes, then everything else. Type a few letters and every pane is fuzzy-matched by its
+title (Claude Code's session title, a shell's command…), with matched letters underlined.
+Workspace, agent and folder names match too, ranked after titles.
+
+```
+╭──────────────────────────────────────────────────────────────────────────────╮
+│  › kms▏                                                              2 done  │
+├──────────────────────────────────────────────────────────────────────────────┤
+│   2 MATCHES                                                                  │
+│ ▌ ● Recent KMS commits                                  integrations ▸ 1     │
+│   ✓ Recent KMS commits                                  integrations ▸ 2     │
+├──────────────────────────────────────────────────────────────────────────────┤
+│                 type to filter   ↑ ↓ pick   ↵ go   esc clear                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+```
+ type        filter (letters and digits are text here, not shortcuts)
+ ↑ / ↓       pick                (also Tab / Shift-Tab, Ctrl-n / Ctrl-p)
+ Enter       go to the picked pane
+ Esc         clear the query; Esc again closes
+ Ctrl-u      clear the query
+```
+
+`HERDR_DECK_STYLE=spotlight` / `=columns` overrides the file for one run.
+
 ### Glass
 
 By default the panel is opaque, so it stays readable over any wallpaper. If your terminal

@@ -53,6 +53,10 @@ struct RawPane {
     cwd: Option<String>,
     #[serde(default)]
     agent: Option<String>,
+    /// The pane's terminal title without the agent's spinner glyph, e.g. Claude
+    /// Code's session title. Far more telling than `label`.
+    #[serde(default)]
+    terminal_title_stripped: Option<String>,
 }
 
 /// Invocation context from herdr's env, used to (a) drop Deck's own overlay pane
@@ -63,6 +67,9 @@ pub struct Context {
     pub self_pane_id: Option<String>,
     pub current_workspace_id: Option<String>,
     pub current_pane_id: Option<String>,
+    /// Deck's own plugin directory (`HERDR_PLUGIN_ROOT`), used to spot other,
+    /// stale Deck pickers so they don't clutter the list.
+    pub plugin_root: Option<String>,
 }
 
 impl Context {
@@ -77,7 +84,17 @@ impl Context {
                     v.get("focused_pane_id")
                         .and_then(|x| x.as_str().map(str::to_string))
                 }),
+            plugin_root: env_nonempty("HERDR_PLUGIN_ROOT"),
         }
+    }
+
+    /// Another Deck picker: herdr labels plugin panes with the pane title and
+    /// starts them in the plugin directory.
+    fn is_deck_picker(&self, label: Option<&str>, cwd: Option<&str>) -> bool {
+        let (Some(root), Some(cwd)) = (self.plugin_root.as_deref(), cwd) else {
+            return false;
+        };
+        label == Some("Deck") && cwd.trim_end_matches('/') == root.trim_end_matches('/')
     }
 }
 
@@ -108,6 +125,8 @@ impl Counts {
 pub struct Pane {
     pub id: String,
     pub label: String,
+    /// What to call the pane: its terminal title, or `label` when it has none.
+    pub title: String,
     pub status: Status,
     pub is_current: bool,
     pub cwd: Option<String>,
@@ -157,6 +176,9 @@ pub fn build_deck(json: &str, ctx: &Context) -> Result<Deck> {
                 if self_pane == Some(p.pane_id.as_str()) {
                     continue; // drop Deck's own overlay pane
                 }
+                if ctx.is_deck_picker(p.label.as_deref(), p.cwd.as_deref()) {
+                    continue; // and any other Deck picker left open
+                }
                 pane_no += 1;
                 let status = Status::parse(&p.agent_status);
                 counts.add(status);
@@ -170,7 +192,15 @@ pub fn build_deck(json: &str, ctx: &Context) -> Result<Deck> {
                     .filter(|s| !s.is_empty())
                     .map(str::to_string)
                     .unwrap_or_else(|| format!("pane {pane_no}"));
+                let title = p
+                    .terminal_title_stripped
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| label.clone());
                 panes.push(Pane {
+                    title,
                     label,
                     is_current: cur_pane.as_deref() == Some(p.pane_id.as_str()),
                     id: p.pane_id.clone(),
@@ -261,6 +291,7 @@ mod tests {
             self_pane_id: None,
             current_workspace_id: Some("w2".into()),
             current_pane_id: Some("w2:p1".into()),
+            ..Default::default()
         };
         let d = build_deck(MINI, &ctx).unwrap();
         assert!(!d.workspaces[0].is_current);
@@ -324,5 +355,41 @@ mod tests {
             assert!(!ws.label.is_empty());
         }
         assert!(d.workspaces.iter().any(|w| w.label == "web"));
+    }
+    const TITLED: &str = r#"
+    {"result":{"snapshot":{
+      "workspaces":[{"workspace_id":"w1","label":"noc","number":1}],
+      "tabs":[
+        {"tab_id":"w1:t1","workspace_id":"w1","label":"1","number":1},
+        {"tab_id":"w1:t2","workspace_id":"w1","label":"2","number":2}
+      ],
+      "panes":[
+        {"pane_id":"w1:p1","tab_id":"w1:t1","workspace_id":"w1","agent_status":"working","label":"rclaude","agent":"claude",
+         "terminal_title":"◐ Alert severity update","terminal_title_stripped":"Alert severity update"},
+        {"pane_id":"w1:p2","tab_id":"w1:t1","workspace_id":"w1","agent_status":"idle","label":"claude","terminal_title_stripped":"  "},
+        {"pane_id":"w1:p3","tab_id":"w1:t2","workspace_id":"w1","agent_status":"unknown","label":"Deck","cwd":"/plug/deck"}
+      ]
+    }}}"#;
+
+    #[test]
+    fn title_is_the_terminal_title_falling_back_to_the_label() {
+        let d = build_deck(TITLED, &Context::default()).unwrap();
+        let panes = &d.workspaces[0].tabs[0].panes;
+        assert_eq!(panes[0].title, "Alert severity update");
+        assert_eq!(panes[1].title, "claude", "blank title falls back to label");
+    }
+
+    #[test]
+    fn hides_other_deck_pickers_not_just_our_own() {
+        let ctx = Context {
+            plugin_root: Some("/plug/deck/".into()),
+            ..Default::default()
+        };
+        let d = build_deck(TITLED, &ctx).unwrap();
+        // the stale picker's tab disappears with it
+        assert_eq!(d.workspaces[0].tabs.len(), 1);
+        // without a plugin root, nothing is hidden
+        let d = build_deck(TITLED, &Context::default()).unwrap();
+        assert_eq!(d.workspaces[0].tabs.len(), 2);
     }
 }

@@ -723,6 +723,43 @@ impl Look {
 #[serde(default)]
 struct DeckConfig {
     glass: bool,
+    style: Option<String>,
+}
+
+/// Which navigator Deck opens: the two-column browser, or the type-first palette.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Columns,
+    Spotlight,
+}
+
+impl View {
+    fn parse(raw: &str) -> Option<View> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "columns" => Some(View::Columns),
+            "spotlight" => Some(View::Spotlight),
+            _ => None,
+        }
+    }
+
+    /// `HERDR_DECK_STYLE` wins; otherwise `style` in `~/.config/herdr/deck.toml`.
+    pub fn resolve() -> View {
+        view_setting(
+            std::env::var("HERDR_DECK_STYLE").ok().as_deref(),
+            deck_config().as_deref(),
+        )
+    }
+}
+
+/// Env, then file, then `Columns`. Unknown or unparseable values fall through.
+fn view_setting(env: Option<&str>, file: Option<&str>) -> View {
+    env.and_then(View::parse)
+        .or_else(|| {
+            file.and_then(|src| toml::from_str::<DeckConfig>(src).ok())
+                .and_then(|c| c.style)
+                .and_then(|s| View::parse(&s))
+        })
+        .unwrap_or(View::Columns)
 }
 
 /// `HERDR_DECK_GLASS` wins; otherwise `~/.config/herdr/deck.toml`; otherwise off.
@@ -935,6 +972,18 @@ name = "tokyo-night"
             Palette::tokyo_night().panel_bg,
             "dark mode picks dark_name"
         );
+    }
+
+    #[test]
+    fn view_setting_prefers_env_then_file_then_columns() {
+        assert_eq!(view_setting(None, None), View::Columns, "columns by default");
+        assert_eq!(view_setting(None, Some("style = \"spotlight\"")), View::Spotlight);
+        assert_eq!(view_setting(None, Some("glass = true")), View::Columns);
+        assert_eq!(view_setting(Some("spotlight"), Some("style = \"columns\"")), View::Spotlight);
+        assert_eq!(view_setting(Some("Columns"), Some("style = \"spotlight\"")), View::Columns);
+        // unknown values fall through, never error
+        assert_eq!(view_setting(Some("cards"), Some("style = \"banana\"")), View::Columns);
+        assert_eq!(view_setting(None, Some("glass = true\nstyle = \"spotlight\"")), View::Spotlight);
     }
 
     #[test]

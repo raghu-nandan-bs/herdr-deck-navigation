@@ -170,7 +170,7 @@ fn hrule(frame: &mut Frame, card: Rect, y: u16, p: &Palette, glass: bool) {
 /// What the top-right corner says. When agents want you, it says so — "3 agents
 /// finished while you were away" is the most useful sentence this tool can show.
 /// When nothing does, it falls back to the plain pane count.
-fn attention_summary(deck: &Deck) -> String {
+pub(crate) fn attention_summary(deck: &Deck) -> String {
     let (mut blocked, mut done, mut total) = (0usize, 0usize, 0usize);
     for pane in deck.workspaces.iter().flat_map(|w| w.tabs.iter()).flat_map(|t| t.panes.iter()) {
         total += 1;
@@ -566,7 +566,7 @@ fn render_footer(frame: &mut Frame, area: Rect, st: &NavState, p: &Palette, glas
     );
 }
 
-fn scroll_offset(sel: usize, height: usize, len: usize) -> usize {
+pub(crate) fn scroll_offset(sel: usize, height: usize, len: usize) -> usize {
     if height == 0 || len <= height {
         return 0;
     }
@@ -586,7 +586,7 @@ fn shorten_path(path: &str) -> String {
     path.to_string()
 }
 
-fn truncate(s: &str, max: usize) -> String {
+pub(crate) fn truncate(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         s.to_string()
     } else {

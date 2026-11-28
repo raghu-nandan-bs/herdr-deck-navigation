@@ -176,8 +176,13 @@ herdr's defaults already claim `b c e f g h j k l n o p q r s v w x y z ? tab`, 
 ### Try it without a keybinding
 
 ```bash
-herdr plugin pane open --plugin deck --entrypoint picker --placement tab --focus
+herdr plugin action invoke deck.open
 ```
+
+That runs `open.sh`, which opens the picker tab and then calls `herdr tab focus` on it.
+The extra focus is needed on herdr 0.9.x: `plugin pane open --focus` alone moves the
+server's focus but not your screen ([herdr #4283](https://github.com/herdrdev/herdr/issues/4283)),
+so the tab opens hidden.
 
 ## How it works
 
